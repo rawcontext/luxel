@@ -1,0 +1,10 @@
+---
+import { agentSearchMetadata } from "../agents/search.mjs";
+
+const agentSearch = agentSearchMetadata(Astro.site);
+---
+
+<meta name="agent:instructions" content={agentSearch.instructions} />
+<meta name="agent:endpoint" content={agentSearch.endpoint} />
+<meta name="agent:method" content={agentSearch.method} />
+<meta name="agent:documentation" content={agentSearch.documentation} />

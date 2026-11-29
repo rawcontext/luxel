@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import AgentSearchMeta from "../components/AgentSearchMeta.astro";
 import InstallCommand from "../components/InstallCommand.astro";
 import LocaleRedirect from "../components/LocaleRedirect.astro";
 import LocalizedContent from "../components/LocalizedContent.astro";
@@ -187,6 +188,7 @@ const exportFormats = ["MP4", "HEVC", "ProRes", "GIF", "APNG", "WebM", "AV1", "M
     <link rel="icon" href="/luxel-icon.svg" type="image/svg+xml" />
     <LocalizedSeo locale={locale} path="/" />
     {locale === defaultLocale && <LocaleRedirect path="/" />}
+    <AgentSearchMeta />
     <link rel="alternate" href="/llms.txt" type="text/markdown" title={translate(locale, "Luxel LLM-readable index")} />
     <link rel="alternate" href="/llms-full.txt" type="text/markdown" title={translate(locale, "Luxel full Markdown documentation")} />
     <title>{translate(locale, "Luxel - Screen recorder and transcription for Mac")}</title>
