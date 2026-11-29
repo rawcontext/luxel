@@ -3,6 +3,7 @@ import "../styles/global.css";
 import { commonCopy } from "../i18n/common";
 import { defaultLocale, type Locale, type PublicPagePath } from "../i18n/config";
 import { translate } from "../i18n/text";
+import AgentSearchMeta from "./AgentSearchMeta.astro";
 import LocaleRedirect from "./LocaleRedirect.astro";
 import LocalizedSeo from "./LocalizedSeo.astro";
 import MenuBarDemo from "./MenuBarDemo.astro";
@@ -41,6 +42,7 @@ const copy = commonCopy(locale);
     <link rel="icon" href="/luxel-icon.svg" type="image/svg+xml" />
     <LocalizedSeo locale={locale} path={path} />
     {locale === defaultLocale && <LocaleRedirect path={path} />}
+    <AgentSearchMeta />
     <link rel="alternate" href="/llms.txt" type="text/markdown" title={translate(locale, "Luxel LLM-readable index")} />
     <link rel="alternate" href="/llms-full.txt" type="text/markdown" title={translate(locale, "Luxel full Markdown documentation")} />
     <title>{title}</title>

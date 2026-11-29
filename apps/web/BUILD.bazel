@@ -133,13 +133,37 @@ sh_test(
     deps = ["@bazel_tools//tools/bash/runfiles"],
 )
 
+sh_test(
+    name = "agent_search_tests",
+    size = "small",
+    srcs = ["//tools/bazel:run-bun-tests.sh"],
+    args = [
+        "$(rlocationpath //tools/bazel:bun)",
+        "$(rlocationpath :agent_search_test_main)",
+    ],
+    data = [
+        ":agent_search_test_main",
+        ":build",
+        ":test_inputs",
+        "//tools/bazel:bun",
+    ],
+    deps = ["@bazel_tools//tools/bash/runfiles"],
+)
+
 copy_to_bin(
     name = "test_inputs",
     srcs = [
+        "src/agents/search.test.ts",
         "src/i18n/i18n.test.ts",
         ":build_inputs",
         "//apps/macos:marketing_contract_sources",
     ],
+)
+
+output_files(
+    name = "agent_search_test_main",
+    paths = ["apps/web/src/agents/search.test.ts"],
+    target = ":test_inputs",
 )
 
 output_files(
@@ -180,6 +204,7 @@ sh_test(
 test_suite(
     name = "tests",
     tests = [
+        ":agent_search_tests",
         ":catalog_check",
         ":i18n_tests",
         ":installer_test",

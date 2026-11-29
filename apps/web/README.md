@@ -18,6 +18,16 @@ The `luxel-media` project uses `rawcontext/luxel`, root directory `apps/web`, an
 
 `tools/bazel/vercel-build.sh` builds only the website, exports its declared output to `apps/web/.vercel/output`, and keeps Bazel action, repository archive, and Bazelisk caches under `node_modules/.cache/bazel` on Vercel. This uses Vercel’s persisted dependency cache; unpacked repository trees remain outside it. Pull-request previews build the site without running unit tests.
 
+## Agent search
+
+The site implements the [Search for Agents](https://developers.cloudflare.com/ai-search/how-to/search-for-agents/) contract on Vercel, so it needs no Cloudflare DNS or proxy. Every page advertises `/.well-known/search` through `agent:*` meta tags. After the Astro build, `scripts/generate-llms.mjs` does three things:
+
+- Writes an `index.md` twin with agent front matter beside each page.
+- Bundles a section index with `src/agents/search.mjs` into the `agent-search` Vercel function.
+- Adds routes to `.vercel/output/config.json` that serve the Markdown twin for `Accept: text/markdown` requests.
+
+The endpoint accepts `GET ?q=` and the HTTP `QUERY` method with a `text/plain` or `application/json` body.
+
 For a local export:
 
 ```sh
