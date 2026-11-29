@@ -10,6 +10,7 @@ const endpoint = "https://luxel.media/.well-known/search";
 const chunks = [
   {
     key: "docs#replay-buffer",
+    primary: true,
     url: "https://luxel.media/docs#replay-buffer",
     title: "Luxel Documentation",
     section: "Replay buffer",
@@ -20,10 +21,11 @@ const chunks = [
     url: "https://luxel.media/de/docs#replay-buffer",
     title: "Luxel Dokumentation",
     section: "Wiederholungspuffer",
-    content: "Behalte die letzten Minuten und speichere den Wiederholungspuffer als Clip."
+    content: "Behalte den Replay Buffer und speichere den Wiederholungspuffer als Clip."
   },
   {
     key: "docs#cli",
+    primary: true,
     url: "https://luxel.media/docs#cli",
     title: "Luxel Documentation",
     section: "Command line",
@@ -39,6 +41,7 @@ describe("agent search endpoint", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
     expect(response.headers.get("accept-query")).toBe("text/plain, application/json");
+    expect(response.headers.get("content-signal")).toBe("ai-train=yes, search=yes, ai-input=yes");
     expect(body).toStartWith('# Search results for: "replay buffer"\n\n## https://luxel.media/docs#replay-buffer (score: 1.000)\n\n# Luxel Documentation\nSection: Replay buffer\n');
     expect(body).not.toContain("https://luxel.media/docs#cli");
   });
@@ -47,6 +50,12 @@ describe("agent search endpoint", () => {
     const body = await (await handle(new Request(`${endpoint}?q=Wiederholungspuffer`))).text();
     expect(body).toContain("## https://luxel.media/de/docs#replay-buffer");
     expect(body).not.toContain("## https://luxel.media/docs#replay-buffer");
+  });
+
+  test("prefers the English section when a translation matches about as well", async () => {
+    const body = await (await handle(new Request(`${endpoint}?q=replay+buffer`))).text();
+    expect(body).toContain("## https://luxel.media/docs#replay-buffer");
+    expect(body).not.toContain("## https://luxel.media/de/docs#replay-buffer");
   });
 
   test("accepts QUERY with plain text and JSON bodies", async () => {
@@ -114,6 +123,7 @@ describe("agent search build output", () => {
     expect(new RegExp(routes[search].src).test("/.well-known/search")).toBe(true);
     expect(new RegExp(markdown.src).test("/pt-BR/privacy")).toBe(true);
     expect(new RegExp(markdown.src).test("/llms.txt")).toBe(false);
+    expect(markdown.headers["Content-Signal"]).toBe("ai-train=yes, search=yes, ai-input=yes");
   });
 
   test("serves the generated index from the search function", async () => {

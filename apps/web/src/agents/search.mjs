@@ -1,5 +1,6 @@
 export const agentSearchPath = "/.well-known/search";
 export const agentSearchDocumentation = "https://developers.cloudflare.com/ai-search/how-to/search-for-agents/";
+export const contentSignal = "ai-train=yes, search=yes, ai-input=yes";
 export const agentSearchInstructions =
   "Use this search API to find relevant Luxel documentation and website content with keywords or natural-language questions, instead of crawling individual pages. Results are returned in Markdown.";
 
@@ -7,6 +8,7 @@ const acceptedQueryTypes = ["text/plain", "application/json"];
 const maxQueryLength = 1000;
 const maxResults = 10;
 const minRelativeScore = 0.3;
+const primaryLocaleTolerance = 0.8;
 const k1 = 1.2;
 const b = 0.75;
 const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
@@ -69,22 +71,23 @@ export function search(index, query) {
     .filter(({ score }) => score > 0)
     .sort((left, right) => right.score - left.score);
 
-  // Every locale repeats the same sections, so keep only the best-matching translation of each.
-  const seen = new Set();
-  const results = [];
-  const topScore = ranked[0]?.score ?? 0;
-  for (const { chunk, score } of ranked) {
-    const relativeScore = score / topScore;
-    if (seen.has(chunk.key) || relativeScore < minRelativeScore) {
-      continue;
-    }
-    seen.add(chunk.key);
-    results.push({ chunk, score: relativeScore });
-    if (results.length === maxResults) {
-      break;
-    }
+  // Every locale repeats the same sections, so keep one translation of each. Translations often keep English
+  // product terms in shorter text, so the English section wins unless another translation matches clearly better.
+  const translations = new Map();
+  for (const result of ranked) {
+    translations.set(result.chunk.key, [...(translations.get(result.chunk.key) ?? []), result]);
   }
-  return results;
+  const chosen = [...translations.values()]
+    .map(([best, ...others]) => {
+      const primary = [best, ...others].find(({ chunk }) => chunk.primary);
+      return primary && primary.score >= best.score * primaryLocaleTolerance ? primary : best;
+    })
+    .sort((left, right) => right.score - left.score);
+  const topScore = chosen[0]?.score ?? 0;
+  return chosen
+    .map(({ chunk, score }) => ({ chunk, score: score / topScore }))
+    .filter(({ score }) => score >= minRelativeScore)
+    .slice(0, maxResults);
 }
 
 export function formatResults(query, results) {
@@ -116,6 +119,7 @@ export function createSearchHandler(chunks) {
         "Accept-Query": acceptedQueryTypes.join(", "),
         // The CDN keys its cache on the URL, so only GET results may be shared.
         "Cache-Control": request.method === "QUERY" ? "no-store" : "public, max-age=300, s-maxage=86400",
+        "Content-Signal": contentSignal,
         "Content-Type": "text/markdown; charset=utf-8",
         "X-Content-Type-Options": "nosniff"
       }

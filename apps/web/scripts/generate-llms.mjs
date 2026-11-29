@@ -7,7 +7,7 @@ import * as cheerio from "cheerio";
 import TurndownService from "turndown";
 import { gfm } from "turndown-plugin-gfm";
 
-import { agentSearchMetadata, agentSearchPath } from "../src/agents/search.mjs";
+import { agentSearchMetadata, agentSearchPath, contentSignal } from "../src/agents/search.mjs";
 
 const siteUrl = process.env.LUXEL_SITE_URL ?? "https://luxel.media";
 const appRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -203,6 +203,7 @@ function sectionChunks($, content, page) {
 
     chunks.push({
       key: `${pageKey}#${sectionIndex ?? "intro"}`,
+      primary: pageKey === page.dir,
       url: section?.anchor ? `${page.url}#${section.anchor}` : page.url,
       title: page.title,
       section: section?.heading ?? "",
@@ -250,7 +251,7 @@ async function addAgentRoutes(pages) {
   const filesystemIndex = config.routes.findIndex((route) => route.handle === "filesystem");
   const pagePattern = pages.map((page) => page.dir).filter(Boolean).map(escapeRegExp).join("|");
   const acceptsMarkdown = [{ type: "header", key: "accept", value: { re: "text/markdown" } }];
-  const markdownHeaders = { "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept" };
+  const markdownHeaders = { "Content-Signal": contentSignal, "Content-Type": "text/markdown; charset=utf-8", Vary: "Accept" };
 
   if (filesystemIndex === -1) {
     throw new Error(`Could not find the filesystem route in ${configPath}`);
