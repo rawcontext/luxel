@@ -1,4 +1,5 @@
 import AVFoundation
+@preconcurrency import CoreML
 import FluidAudio
 import Foundation
 
@@ -17,7 +18,7 @@ struct SpeakerDiarizationModelManifest: Codable, Equatable, Sendable {
 public actor FluidAudioSpeakerDiarizationModelStore: SpeakerDiarizationModelStore {
     /// Re-check on every FluidAudio version bump; embeddings and cached diarized
     /// transcripts are keyed by this identity.
-    public static let packageVersion = "0.15.6"
+    public static let packageVersion = "0.18.6"
     public static let modelSourceRevision = "1ed7a662fdc7109e36d822db793ee6eebdaf8594"
     public static let modelRevision =
         "speaker-diarization-coreml@\(modelSourceRevision)+fluidaudio-\(packageVersion)+euclidean-0.6"
@@ -262,13 +263,74 @@ public struct FluidAudioSpeakerDiarizer: SpeakerDiarizer {
     static func loadModelsOffline(from modelsDirectory: URL) async throws
         -> OfflineDiarizerModels {
         ModelHub.offlineMode = true
-        return try await OfflineDiarizerModels.load(from: modelsDirectory)
+        let repoDirectory = modelsDirectory.appending(
+            path: "speaker-diarization",
+            directoryHint: .isDirectory
+        )
+        let start = Date()
+        let inferenceConfig = MLModelConfiguration()
+        inferenceConfig.computeUnits = .all
+        inferenceConfig.allowLowPrecisionAccumulationOnGPU = true
+
+        let fbankConfig = MLModelConfiguration()
+        fbankConfig.computeUnits = .cpuOnly
+
+        let segmentation = try MLModel(
+            contentsOf: repoDirectory.appending(path: "Segmentation.mlmodelc", directoryHint: .isDirectory),
+            configuration: inferenceConfig
+        )
+        let fbank = try MLModel(
+            contentsOf: repoDirectory.appending(path: "FBank.mlmodelc", directoryHint: .isDirectory),
+            configuration: fbankConfig
+        )
+        let embedding = try MLModel(
+            contentsOf: repoDirectory.appending(path: "Embedding.mlmodelc", directoryHint: .isDirectory),
+            configuration: inferenceConfig
+        )
+        let pldaRho = try MLModel(
+            contentsOf: repoDirectory.appending(path: "PldaRho.mlmodelc", directoryHint: .isDirectory),
+            configuration: inferenceConfig
+        )
+        let pldaPsi = try loadPLDAPsi(
+            from: repoDirectory.appending(path: "plda-parameters.json", directoryHint: .notDirectory)
+        )
+        return OfflineDiarizerModels(
+            segmentationModel: segmentation,
+            fbankModel: fbank,
+            embeddingModel: embedding,
+            pldaRhoModel: pldaRho,
+            pldaPsi: pldaPsi,
+            compilationDuration: Date().timeIntervalSince(start)
+        )
+    }
+
+    private static func loadPLDAPsi(from url: URL) throws -> [Double] {
+        let data = try Data(contentsOf: url)
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let tensors = root["tensors"] as? [String: Any],
+            let psiInfo = tensors["psi"] as? [String: Any],
+            let base64 = psiInfo["data_base64"] as? String,
+            let decoded = Data(base64Encoded: base64, options: [.ignoreUnknownCharacters]),
+            decoded.count >= MemoryLayout<Float>.size
+        else {
+            throw OfflineDiarizationError.processingFailed("Invalid PLDA psi parameters at \(url.path)")
+        }
+
+        let floatCount = decoded.count / MemoryLayout<Float>.size
+        var floats = [Float](repeating: 0, count: floatCount)
+        _ = floats.withUnsafeMutableBytes { destination in
+            decoded.copyBytes(to: destination)
+        }
+        return floats.map(Double.init)
     }
 
     static func offlineDiarizerConfig(
         speakerCountHint: TranscriptSpeakerCountHint
     ) -> OfflineDiarizerConfig {
-        let base = OfflineDiarizerConfig(clusteringThreshold: offlineClusteringThreshold)
+        var base = OfflineDiarizerConfig(clusteringThreshold: offlineClusteringThreshold)
+        // Batch size 8 matches batch size 32 in accuracy and throughput while reducing peak
+        // segmentation memory from ~400 MB to ~100 MB (FluidAudio 0.18.x).
+        base.segmentation.batchSize = 8
         switch speakerCountHint.normalized {
         case .automatic:
             return base

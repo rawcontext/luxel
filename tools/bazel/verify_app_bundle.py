@@ -37,7 +37,7 @@ with ZipFile(archive) as bundle:
             assert info[key] == value, key
     for name, source in [("PrivacyInfo.xcprivacy", privacy), ("ThirdPartyLicenses.md", notices), ("LICENSE.txt", license_file)]:
         assert bundle.read(resources + name) == source.read_bytes(), name
-    for name in ["Assets.car", "Luxel.icns", "FluidAudio_FluidAudio.bundle/Info.plist"]:
+    for name in ["Assets.car", "Luxel.icns", "FluidAudio_LuxTtsG2pResources.bundle/Info.plist"]:
         assert bundle.read(resources + name), name
     for locale in locales:
         assert bundle.read(resources + f"Luxel_LuxelCore.bundle/{locale}.lproj/Localizable.strings"), locale

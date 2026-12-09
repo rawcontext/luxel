@@ -72,7 +72,7 @@ struct SpeakerDiarizationModelStoreTests {
         try payload.write(to: directory.appending(path: "model.mlmodelc"))
         try writeRuntimeManifest(
             at: directory,
-            packageVersion: "0.15.6",
+            packageVersion: FluidAudioSpeakerDiarizationModelStore.packageVersion,
             revision: FluidAudioSpeakerDiarizationModelStore.modelRevision,
             expectedBytes: 21_776_918
         )
@@ -177,7 +177,7 @@ struct SpeakerDiarizationModelStoreTests {
         try Data([0x01]).write(to: directory.appending(path: "model.bin"))
         let manifest = """
             {
-              "packageVersion": "0.15.6",
+              "packageVersion": "\(FluidAudioSpeakerDiarizationModelStore.packageVersion)",
               "repository": "FluidInference/speaker-diarization-coreml",
               "revision": "test-revision",
               "installedBytes": 1,
@@ -216,6 +216,7 @@ struct BundledSpeakerDiarizationTests {
         )
 
         #expect(automatic.clusteringThreshold == 0.6)
+        #expect(automatic.segmentation.batchSize == 8)
         #expect(exact.clusteringThreshold == 0.6)
         #expect(exact.clustering.numSpeakers == 1)
     }
@@ -230,7 +231,7 @@ struct BundledSpeakerDiarizationTests {
             _ = try await FluidAudioSpeakerDiarizer.loadModelsOffline(from: directory)
         }
 
-        let files = try FileManager.default.subpathsOfDirectory(atPath: directory.path)
+        let files = (try? FileManager.default.subpathsOfDirectory(atPath: directory.path)) ?? []
         #expect(files.allSatisfy { !$0.hasSuffix(".mlmodelc") })
     }
 
