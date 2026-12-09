@@ -12,6 +12,9 @@ final class ScreenCaptureKitAudioOnlyWriterSegment: @unchecked Sendable {
     private let audioLevelHandler: (@Sendable (AudioLevelSample) -> Void)?
     private var audioLevelMixer: RecordingAudioLevelMixer
     private var didStartWriting = false
+    private var sessionStartTime: CMTime?
+    private var hasAppendedSystemAudio = false
+    private var hasAppendedMicrophoneAudio = false
     private var pendingError: (any Error)?
 
     init(
@@ -75,9 +78,23 @@ final class ScreenCaptureKitAudioOnlyWriterSegment: @unchecked Sendable {
             return
         }
 
-        if !input.append(sampleBuffer), let error = writer.error {
-            pendingError = error
+        // M4A omits empty edit-list offsets for late-starting tracks, which shifts a delayed
+        // track earlier to t=0. Prepend silence from session start so dual tracks stay in sync.
+        if !hasAppended(for: outputType) {
+            appendLeadingSilenceIfNeeded(before: sampleBuffer, to: input, outputType: outputType)
+            guard pendingError == nil, input.isReadyForMoreMediaData else {
+                return
+            }
         }
+
+        if !input.append(sampleBuffer) {
+            if let error = writer.error {
+                pendingError = error
+            }
+            return
+        }
+
+        markAppended(for: outputType)
     }
 
     func finish(on queue: DispatchQueue) async throws {
@@ -140,6 +157,58 @@ final class ScreenCaptureKitAudioOnlyWriterSegment: @unchecked Sendable {
                 "Cannot start asset writer"
             )
         )
+        if didStartWriting, sessionStartTime == nil {
+            sessionStartTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        }
+    }
+
+    private func hasAppended(for outputType: SCStreamOutputType) -> Bool {
+        switch outputType {
+        case .audio:
+            hasAppendedSystemAudio
+        case .microphone:
+            hasAppendedMicrophoneAudio
+        case .screen:
+            true
+        @unknown default:
+            true
+        }
+    }
+
+    private func markAppended(for outputType: SCStreamOutputType) {
+        switch outputType {
+        case .audio:
+            hasAppendedSystemAudio = true
+        case .microphone:
+            hasAppendedMicrophoneAudio = true
+        case .screen:
+            break
+        @unknown default:
+            break
+        }
+    }
+
+    private func appendLeadingSilenceIfNeeded(
+        before sampleBuffer: CMSampleBuffer,
+        to input: AVAssetWriterInput,
+        outputType: SCStreamOutputType
+    ) {
+        guard let sessionStartTime else {
+            return
+        }
+
+        let result = AudioOnlyTrackLeadingSilencePadder.pad(
+            from: sessionStartTime,
+            before: sampleBuffer,
+            to: input,
+            writer: writer
+        )
+        if result.appendedAny {
+            markAppended(for: outputType)
+        }
+        if let error = result.error {
+            pendingError = error
+        }
     }
 
     private func input(for outputType: SCStreamOutputType) -> AVAssetWriterInput? {

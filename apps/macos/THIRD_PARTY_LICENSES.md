@@ -352,8 +352,8 @@ POSSIBILITY OF SUCH DAMAGE.
 
 ## FluidAudio
 
-Luxel includes FluidAudio v0.15.6 at commit
-`4dbf4f9f9a5ff3a53ade848d7ba4e3df13db859b` for local speaker diarization
+Luxel includes FluidAudio v0.18.6 at commit
+`c95fd7a2b744a70d6c58631093d5b6f8eabc81cd` for local speaker diarization
 and bundled Silero VAD inference. Luxel enables FluidAudio's offline mode and
 loads only audited local model directories; it does not use FluidAudio's model
 download fallback.
@@ -362,15 +362,15 @@ License: Apache License 2.0 (full text reproduced in the "Apache License, Versio
 
 Copyright: Copyright 2025 Fluid Inference Inc.
 
-Upstream license file: https://github.com/FluidInference/FluidAudio/blob/4dbf4f9f9a5ff3a53ade848d7ba4e3df13db859b/LICENSE
+Upstream license file: https://github.com/FluidInference/FluidAudio/blob/c95fd7a2b744a70d6c58631093d5b6f8eabc81cd/LICENSE
 
 ## NemoTextProcessing (included by FluidAudio)
 
-FluidAudio v0.15.6 statically links `NemoTextProcessing` from
-`FluidInference/text-processing-rs` v0.3.0 at commit
-`27d75c401c225771fc16053dc551a887c2fbfc50`. SwiftPM verifies the
-49,419,751-byte XCFramework release archive with checksum
-`76d0ee9a32b1ee2193231299180ca9bc4fc7e98794e771b3d55d66498352d85f`.
+FluidAudio v0.18.6 statically links `NemoTextProcessing` from
+`FluidInference/text-processing-rs` v0.3.4 at commit
+`2e0856474b82fd0a8b6f8d1820639b999331c7fe`. SwiftPM verifies the
+94,038,838-byte XCFramework release archive with checksum
+`fdfebc5ce0938624435aa217d5425394f0b946cc0dd47bd01b66917e671be851`.
 It is a build-time binary dependency and performs no runtime download.
 
 License: Apache License 2.0 (full text reproduced below)
@@ -380,9 +380,9 @@ Processing at commit `1f1263579fe57ba7ed783cad3dddee710fcc5064`
 (Apache-2.0, Copyright NVIDIA CORPORATION & AFFILIATES) and permissively
 licensed Rust dependencies including rustfst and flate2 (MIT OR Apache-2.0).
 
-Upstream notice: https://github.com/FluidInference/FluidAudio/blob/4dbf4f9f9a5ff3a53ade848d7ba4e3df13db859b/ThirdPartyLicenses/NemoTextProcessing-LICENSE.md
+Upstream notice: https://github.com/FluidInference/FluidAudio/blob/c95fd7a2b744a70d6c58631093d5b6f8eabc81cd/ThirdPartyLicenses/NemoTextProcessing-LICENSE.md
 
-Source: https://github.com/FluidInference/text-processing-rs/tree/v0.3.0
+Source: https://github.com/FluidInference/text-processing-rs/tree/v0.3.4
 
 ### NemoTextProcessing attribution
 
@@ -401,8 +401,8 @@ under the Apache License, Version 2.0.
 ### NemoTextProcessing Rust dependencies
 
 The following notices cover the macOS `ffi,fst-engine` dependency graph in
-`text-processing-rs` v0.3.0, including build-time crates. Versions are pinned by
-[the upstream Cargo.lock](https://github.com/FluidInference/text-processing-rs/blob/27d75c401c225771fc16053dc551a887c2fbfc50/Cargo.lock).
+`text-processing-rs` v0.3.4, including build-time crates. Versions are pinned by
+[the upstream Cargo.lock](https://github.com/FluidInference/text-processing-rs/blob/2e0856474b82fd0a8b6f8d1820639b999331c7fe/Cargo.lock).
 For crates offering a choice, MIT is selected; Unicode data retains its
 additional notice. Apache-2.0 text is reproduced below.
 
@@ -1690,7 +1690,7 @@ License: BSD 2-Clause License
 
 Copyright: Until package version 1.1.23: Copyright 2011 Daniel Müllner; all changes from version 1.1.24 on: Copyright Google Inc. All rights reserved.
 
-Upstream notice: https://github.com/FluidInference/FluidAudio/blob/4dbf4f9f9a5ff3a53ade848d7ba4e3df13db859b/ThirdPartyLicenses/fastcluster-LICENSE.md
+Upstream notice: https://github.com/FluidInference/FluidAudio/blob/c95fd7a2b744a70d6c58631093d5b6f8eabc81cd/ThirdPartyLicenses/fastcluster-LICENSE.md
 
 Copyright:
   * Until package version 1.1.23: © 2011 Daniel Müllner <https://danifold.net>
@@ -1713,7 +1713,7 @@ License: Apache License 2.0 (full text reproduced in the "Apache License, Versio
 
 Copyright: Copyright 2021-2024 BUT Speech@FIT (original VBx project)
 
-Upstream notice: https://github.com/FluidInference/FluidAudio/blob/4dbf4f9f9a5ff3a53ade848d7ba4e3df13db859b/ThirdPartyLicenses/vbx-LICENSE.md
+Upstream notice: https://github.com/FluidInference/FluidAudio/blob/c95fd7a2b744a70d6c58631093d5b6f8eabc81cd/ThirdPartyLicenses/vbx-LICENSE.md
 
 ## FluidInference speaker-diarization-coreml (bundled model)
 

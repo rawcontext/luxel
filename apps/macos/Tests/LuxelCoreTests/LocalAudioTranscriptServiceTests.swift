@@ -136,6 +136,46 @@ struct LocalAudioTranscriptServiceTests {
         #expect(cache.savedRequests.map(\.turnSegmentationMode) == [.raw])
     }
 
+    @Test("service routes dual-track microphone transcription to echo-cleaned audio and removes temp file")
+    func serviceRoutesMicrophoneThroughEchoCleanedAudio() async throws {
+        let cleanedURL = FileManager.default.temporaryDirectory
+            .appending(path: "LuxelEchoCleanerTest-\(UUID().uuidString).wav")
+        try Data([0, 1, 2, 3]).write(to: cleanedURL)
+        defer { try? FileManager.default.removeItem(at: cleanedURL) }
+
+        let transcriber = SpyTimedSpeechTranscriber()
+        let cleaner = StubMicrophoneEchoCleaner(cleanedURL: cleanedURL)
+        let service = LocalAudioTranscriptService(
+            transcriber: transcriber,
+            turnSegmenter: EchoTranscriptTurnSegmenter(),
+            cache: MemoryTranscriptCache(),
+            audioTrackInspector: StubAudioTrackInspector(
+                audioTrackLayout: AudioTrackLayout(trackKinds: [.system, .microphone])
+            ),
+            microphoneEchoCleaner: cleaner
+        )
+
+        let sourceURL = URL(fileURLWithPath: "/tmp/dual-source.m4a")
+        _ = try await service.transcript(
+            for: AudioTranscriptRequest(
+                audioURL: sourceURL,
+                locale: Locale(identifier: "en_US"),
+                sourceContext: TranscriptSourceContext(
+                    recordingAudioMode: .systemAndMicrophone(deviceID: nil)
+                )
+            )
+        )
+
+        let requests = await transcriber.requests
+        let systemRequest = try #require(requests.first { $0.source == .system })
+        let micRequest = try #require(requests.first { $0.source == .microphone })
+        #expect(systemRequest.audioURL == sourceURL)
+        #expect(systemRequest.audioTrackIndex == 0)
+        #expect(micRequest.audioURL == cleanedURL)
+        #expect(micRequest.audioTrackIndex == nil)
+        #expect(!FileManager.default.fileExists(atPath: cleanedURL.path))
+    }
+
     private func sampleTranscript(source: TranscriptSourceLabel?) throws -> TurnSegmentedTranscript {
         try sampleTestTranscript(text: "Cached", source: source)
     }
@@ -268,5 +308,17 @@ private struct StubAudioTrackInspector: AudioTrackInspector {
 
     func audioTrackLayout(in audioURL: URL) async throws -> AudioTrackLayout {
         audioTrackLayout
+    }
+}
+
+private struct StubMicrophoneEchoCleaner: DualTrackMicrophoneEchoCleaning {
+    let cleanedURL: URL?
+
+    func prepareCleanedMicrophoneAudio(
+        in audioURL: URL,
+        systemTrackIndex: Int,
+        microphoneTrackIndex: Int
+    ) async throws -> URL? {
+        cleanedURL
     }
 }

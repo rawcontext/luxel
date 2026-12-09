@@ -15,7 +15,7 @@
     "check:distribution": "apps/macos/Scripts/check-app-distribution-build-split.sh"
   },
   "devDependencies": {
-    "jscpd": "5.0.16",
+    "jscpd": "5.4.3",
     "@bazel/bazelisk": "1.28.1"
   }
 }

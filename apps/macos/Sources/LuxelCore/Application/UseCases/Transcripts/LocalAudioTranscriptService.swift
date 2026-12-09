@@ -43,6 +43,7 @@ public struct LocalAudioTranscriptService: AudioTranscriptService {
     let knownSpeakerStore: (any KnownSpeakerProfileStore)?
     let diarizationArtifactsStore: (any SpeakerDiarizationArtifactsStore)?
     let knownSpeakerMatcherConfiguration: KnownSpeakerMatcherConfiguration
+    private let microphoneEchoCleaner: any DualTrackMicrophoneEchoCleaning
 
     public init(
         transcriber: any TimedSpeechTranscriber,
@@ -64,7 +65,8 @@ public struct LocalAudioTranscriptService: AudioTranscriptService {
         speakerModelStore: (any SpeakerDiarizationModelStore)? = nil,
         knownSpeakerStore: (any KnownSpeakerProfileStore)? = nil,
         diarizationArtifactsStore: (any SpeakerDiarizationArtifactsStore)? = nil,
-        knownSpeakerMatcherConfiguration: KnownSpeakerMatcherConfiguration = .default
+        knownSpeakerMatcherConfiguration: KnownSpeakerMatcherConfiguration = .default,
+        microphoneEchoCleaner: any DualTrackMicrophoneEchoCleaning = DualTrackAcousticEchoCanceller()
     ) {
         self.transcriber = transcriber
         self.turnSegmenter = turnSegmenter
@@ -80,6 +82,7 @@ public struct LocalAudioTranscriptService: AudioTranscriptService {
         self.knownSpeakerStore = knownSpeakerStore
         self.diarizationArtifactsStore = diarizationArtifactsStore
         self.knownSpeakerMatcherConfiguration = knownSpeakerMatcherConfiguration
+        self.microphoneEchoCleaner = microphoneEchoCleaner
     }
 
     public func transcript(for request: AudioTranscriptRequest) async throws
@@ -107,9 +110,20 @@ public struct LocalAudioTranscriptService: AudioTranscriptService {
             return completedTranscript(nil, progress: progress)
         }
 
+        let cleanedMicrophoneURL = try await cleanedMicrophoneAudioURL(
+            in: lease.url,
+            extractionPlans: extractionPlans
+        )
+        defer {
+            if let cleanedMicrophoneURL {
+                try? FileManager.default.removeItem(at: cleanedMicrophoneURL)
+            }
+        }
+
         let spans = try await extractSpans(
             request: effectiveRequest.replacingAudioURL(lease.url),
             extractionPlans: extractionPlans,
+            cleanedMicrophoneURL: cleanedMicrophoneURL,
             progress: progress
         )
         effectiveRequest = effectiveRequest.replacingAudioURL(
@@ -120,27 +134,12 @@ public struct LocalAudioTranscriptService: AudioTranscriptService {
             return completedTranscript(nil, progress: progress)
         }
 
-        guard effectiveRequest.speakerDiarizationMode == .enabled,
-            let speakerDiarizer,
-            let speakerModelStore
-        else {
-            let transcript = try await segmentedTranscript(
-                spans: stableSpans, mode: effectiveRequest.turnSegmentationMode, locale: effectiveRequest.locale
-            ).replacingTranscriptionProvenance(effectiveRequest.transcriptionProvenance)
-            try cache.save(transcript, for: effectiveRequest)
-            return completedTranscript(transcript, progress: progress)
-        }
-
-        progress(SpeechTranscriptionProgress(fractionCompleted: 0.95))
-        let diarized = try await diarizedOrFallbackTranscript(
+        let transcript = try await finalizeTranscript(
             spans: stableSpans,
             extractionPlans: extractionPlans,
+            cleanedMicrophoneURL: cleanedMicrophoneURL,
             request: effectiveRequest,
-            diarizer: speakerDiarizer,
-            modelStore: speakerModelStore
-        )
-        let transcript = try diarized.replacingTranscriptionProvenance(
-            effectiveRequest.transcriptionProvenance
+            progress: progress
         )
         return completedTranscript(transcript, progress: progress)
     }
@@ -160,9 +159,45 @@ public struct LocalAudioTranscriptService: AudioTranscriptService {
         return transcript
     }
 
+    private func finalizeTranscript(
+        spans: [TimedTranscriptSpan],
+        extractionPlans: [TranscriptExtractionPlan],
+        cleanedMicrophoneURL: URL?,
+        request: AudioTranscriptRequest,
+        progress: SpeechTranscriptionProgressHandler
+    ) async throws -> TurnSegmentedTranscript {
+        guard request.speakerDiarizationMode == .enabled,
+            let speakerDiarizer,
+            let speakerModelStore
+        else {
+            let transcript = try await segmentedTranscript(
+                spans: spans,
+                mode: request.turnSegmentationMode,
+                locale: request.locale
+            ).replacingTranscriptionProvenance(request.transcriptionProvenance)
+            try cache.save(transcript, for: request)
+            return transcript
+        }
+
+        progress(SpeechTranscriptionProgress(fractionCompleted: 0.95))
+        let context = DiarizationInputContext(
+            spans: spans,
+            extractionPlans: extractionPlans,
+            cleanedMicrophoneURL: cleanedMicrophoneURL
+        )
+        let diarized = try await diarizedOrFallbackTranscript(
+            context: context,
+            request: request,
+            diarizer: speakerDiarizer,
+            modelStore: speakerModelStore
+        )
+        return try diarized.replacingTranscriptionProvenance(request.transcriptionProvenance)
+    }
+
     private func extractSpans(
         request: AudioTranscriptRequest,
         extractionPlans: [TranscriptExtractionPlan],
+        cleanedMicrophoneURL: URL?,
         progress: @escaping SpeechTranscriptionProgressHandler
     ) async throws -> [TimedTranscriptSpan] {
         let transcriber = transcriber
@@ -174,13 +209,16 @@ public struct LocalAudioTranscriptService: AudioTranscriptService {
             of: (planIndex: Int, spans: [TimedTranscriptSpan]).self
         ) { group in
             for (planIndex, plan) in extractionPlans.enumerated() {
+                let useCleanedMicrophone = plan.source == .microphone && cleanedMicrophoneURL != nil
+                let audioURL = useCleanedMicrophone ? (cleanedMicrophoneURL ?? request.audioURL) : request.audioURL
+                let audioTrackIndex = useCleanedMicrophone ? nil : plan.audioTrackIndex
                 group.addTask {
                     let extracted = try await transcriber.transcribe(
                         TimedSpeechTranscriptionRequest(
-                            audioURL: request.audioURL,
+                            audioURL: audioURL,
                             locale: request.locale,
                             source: plan.source,
-                            audioTrackIndex: plan.audioTrackIndex,
+                            audioTrackIndex: audioTrackIndex,
                             transcriptionProvenance: request.transcriptionProvenance
                         ),
                         progress: {
@@ -249,8 +287,35 @@ public struct LocalAudioTranscriptService: AudioTranscriptService {
             rawTurnSegmenter
         }
     }
+}
 
-    private static func stableSortedSpans(_ spans: [TimedTranscriptSpan]) throws
+extension LocalAudioTranscriptService {
+    func cleanedMicrophoneAudioURL(
+        in audioURL: URL,
+        extractionPlans: [TranscriptExtractionPlan]
+    ) async throws -> URL? {
+        guard
+            let systemTrackIndex = extractionPlans.first(where: { $0.source == .system })?.audioTrackIndex,
+            let microphoneTrackIndex = extractionPlans.first(where: { $0.source == .microphone })?.audioTrackIndex,
+            systemTrackIndex != microphoneTrackIndex
+        else {
+            return nil
+        }
+
+        do {
+            return try await microphoneEchoCleaner.prepareCleanedMicrophoneAudio(
+                in: audioURL,
+                systemTrackIndex: systemTrackIndex,
+                microphoneTrackIndex: microphoneTrackIndex
+            )
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            return nil
+        }
+    }
+
+    static func stableSortedSpans(_ spans: [TimedTranscriptSpan]) throws
         -> [TimedTranscriptSpan] {
         let sortedSpans = spans.sorted {
             if $0.start == $1.start {
