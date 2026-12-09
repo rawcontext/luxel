@@ -1,15 +1,15 @@
-VERSION 1.5.2
+VERSION 1.5.3
 
 1. ACCESS
 Luxel is a native Mac menu-bar recorder for macOS 26.0+. It has no Dock icon or initial window. Launch it from Applications and use its menu-bar icon. No account, credentials, subscription, demo data, or sample file is required.
 
-2. VERSION 1.5.2 CHANGES
-This maintenance update fixes screen recordings failing to save when screen content remains static and then changes. It improves reliable saving of display, window, and selected-area recordings. It also reduces unnecessary audio-meter work and error logging during screen recordings.
+2. VERSION 1.5.3 CHANGES
+This update fixes jumbled transcripts caused by acoustic speaker echo when recording system audio and microphone without headphones. It aligns multi-track audio-only M4A start times, adds offline dual-track acoustic echo cancellation before transcription and speaker diarization, improves lag-aware cross-source echo filtering, and upgrades FluidAudio to 0.18.6 for overlapping-speech diarization and lower peak memory usage.
 
 3. REVIEW STEPS
-1) Record a display, window, or selected area for at least 30 seconds. Leave the recorded content still for a few seconds, then move or scroll content inside the capture. Click Stop once.
-2) Confirm a successful recording opens in the editor and plays normally. Start another recording to confirm the controls remain available.
-3) Make and stop an audio-only recording, then confirm it opens and plays normally.
+1) Record an audio-only session with both System Audio and Microphone enabled, speak briefly while audio plays from the Mac speakers, then stop the recording.
+2) Open the recording in the editor and confirm the transcript stays cleanly grouped without duplicated echoed words across System Audio and Microphone turns.
+3) Record and stop a display, window, or selected area recording and confirm it opens and plays normally.
 
 4. PRIVACY AND PERMISSIONS
 This update adds no account, network service, data collection, or new permission. Recording, transcription, title generation, editing, and export remain local to the Mac.
