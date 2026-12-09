@@ -1,6 +1,12 @@
 import Foundation
 
 extension LocalAudioTranscriptService {
+    struct DiarizationInputContext {
+        let spans: [TimedTranscriptSpan]
+        let extractionPlans: [TranscriptExtractionPlan]
+        let cleanedMicrophoneURL: URL?
+    }
+
     private struct DiarizationCollection {
         var tracks: [SpeakerDiarizationTrackSegments] = []
         var artifactTracks: [SpeakerDiarizationArtifacts.Track] = []
@@ -8,16 +14,14 @@ extension LocalAudioTranscriptService {
     }
 
     func diarizedOrFallbackTranscript(
-        spans: [TimedTranscriptSpan],
-        extractionPlans: [TranscriptExtractionPlan],
+        context: DiarizationInputContext,
         request: AudioTranscriptRequest,
         diarizer: any SpeakerDiarizer,
         modelStore: any SpeakerDiarizationModelStore
     ) async throws -> TurnSegmentedTranscript {
         do {
             let transcript = try await diarizedTranscript(
-                spans: spans,
-                extractionPlans: extractionPlans,
+                context: context,
                 request: request,
                 diarizer: diarizer,
                 modelStore: modelStore
@@ -33,7 +37,7 @@ extension LocalAudioTranscriptService {
             // Diarization must never discard a valid transcript: fall back to the
             // non-diarized result and save it only under the non-diarized key.
             let transcript = try await segmentedTranscript(
-                spans: spans,
+                spans: context.spans,
                 mode: request.turnSegmentationMode,
                 locale: request.locale
             )
@@ -49,8 +53,7 @@ extension LocalAudioTranscriptService {
     }
 
     private func diarizedTranscript(
-        spans: [TimedTranscriptSpan],
-        extractionPlans: [TranscriptExtractionPlan],
+        context: DiarizationInputContext,
         request: AudioTranscriptRequest,
         diarizer: any SpeakerDiarizer,
         modelStore: any SpeakerDiarizationModelStore
@@ -61,7 +64,8 @@ extension LocalAudioTranscriptService {
         }
 
         let collection = try await collectDiarization(
-            extractionPlans: extractionPlans,
+            extractionPlans: context.extractionPlans,
+            cleanedMicrophoneURL: context.cleanedMicrophoneURL,
             request: request,
             diarizer: diarizer
         )
@@ -72,7 +76,7 @@ extension LocalAudioTranscriptService {
             modelRevision: request.speakerModelRevision
         )
         let annotated = try SpeakerDiarizationTranscriptAnnotator.annotate(
-            spans: spans,
+            spans: context.spans,
             tracks: collection.tracks,
             knownSpeakerMatches: matches
         )
@@ -80,14 +84,14 @@ extension LocalAudioTranscriptService {
         let transcript: TurnSegmentedTranscript
         if annotated.speakers.isEmpty {
             transcript = try await segmentedTranscript(
-                spans: spans,
+                spans: context.spans,
                 mode: request.turnSegmentationMode,
                 locale: request.locale
             )
         } else {
             transcript = try await speakerAwareSegmentedTranscript(
                 annotated: annotated,
-                plainSpans: spans,
+                plainSpans: context.spans,
                 mode: request.turnSegmentationMode,
                 locale: request.locale
             )
@@ -107,6 +111,7 @@ extension LocalAudioTranscriptService {
 
     private func collectDiarization(
         extractionPlans: [TranscriptExtractionPlan],
+        cleanedMicrophoneURL: URL?,
         request: AudioTranscriptRequest,
         diarizer: any SpeakerDiarizer
     ) async throws -> DiarizationCollection {
@@ -117,10 +122,11 @@ extension LocalAudioTranscriptService {
                 namespaceBySource && plan.source == .microphone
                 ? TranscriptSpeakerCountHint.exact(1)
                 : request.speakerCountHint
+            let useCleanedMicrophone = plan.source == .microphone && cleanedMicrophoneURL != nil
             let output = try await diarizer.diarize(
                 SpeakerDiarizationRequest(
-                    audioURL: request.audioURL,
-                    audioTrackIndex: plan.audioTrackIndex,
+                    audioURL: useCleanedMicrophone ? (cleanedMicrophoneURL ?? request.audioURL) : request.audioURL,
+                    audioTrackIndex: useCleanedMicrophone ? nil : plan.audioTrackIndex,
                     modelRevision: request.speakerModelRevision,
                     speakerCountHint: speakerCountHint
                 ))

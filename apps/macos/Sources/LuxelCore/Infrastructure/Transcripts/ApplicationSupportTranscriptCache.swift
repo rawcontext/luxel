@@ -2,7 +2,7 @@ import Foundation
 import OSLog
 
 public final class ApplicationSupportTranscriptCache: TranscriptCache, @unchecked Sendable {
-    public static let schemaVersion = 4
+    public static let schemaVersion = 5
 
     private let cacheDirectory: URL
     private let fileManager: FileManager
